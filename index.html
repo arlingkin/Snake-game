@@ -530,25 +530,6 @@
         /* ================================================================
            TEMA SPESIAL 17 AGUSTUS - HUT RI KE-81 (temporary, revert setelah 18 Agt)
            ================================================================ */
-        .merdeka-banner {
-            position: fixed; top: 0; left: 0; width: 100%; z-index: 1500;
-            pointer-events: none;
-            background: linear-gradient(180deg, rgba(206,17,38,0.95), rgba(206,17,38,0.55));
-            box-shadow: 0 2px 14px rgba(206,17,38,0.6);
-            overflow: hidden; white-space: nowrap;
-            padding: 4px 0;
-        }
-        .merdeka-banner .track {
-            display: inline-block;
-            color: #fff; font-weight: bold; font-size: 11px; letter-spacing: 2px;
-            text-shadow: 0 1px 3px rgba(0,0,0,0.6);
-            animation: buntingScroll 22s linear infinite;
-        }
-        @keyframes buntingScroll {
-            from { transform: translateX(0); }
-            to   { transform: translateX(-50%); }
-        }
-
         #fxCv {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             z-index: 5; pointer-events: none;
@@ -573,10 +554,6 @@
     <canvas id="matrix-bg"></canvas>
     <div class="scanlines"></div>
 
-    <!-- TEMA SPESIAL 17 AGUSTUS - HUT RI KE-81 (hapus/git revert setelah 18 Agustus) -->
-    <div class="merdeka-banner">
-        <span class="track">🇮🇩&nbsp; DIRGAHAYU REPUBLIK INDONESIA KE-81 &nbsp;🇮🇩&nbsp; 17 AGUSTUS 1945 – 2026 &nbsp;🇮🇩&nbsp; INDONESIA BERDAULAT, ADIL, DAN MAKMUR &nbsp;🇮🇩&nbsp; MERDEKA! &nbsp;🇮🇩&nbsp; DIRGAHAYU REPUBLIK INDONESIA KE-81 &nbsp;🇮🇩&nbsp; 17 AGUSTUS 1945 – 2026 &nbsp;🇮🇩&nbsp; INDONESIA BERDAULAT, ADIL, DAN MAKMUR &nbsp;🇮🇩&nbsp; MERDEKA! &nbsp;🇮🇩&nbsp;</span>
-    </div>
     <canvas id="fxCv"></canvas>
 
     <div id="overlay">
@@ -745,6 +722,7 @@
                 const data = localStorage.getItem(this.key);
                 return data ? JSON.parse(data) : { 
                     highScore: 0, 
+                    syncedScore: 0,
                     speed: 3, 
                     isMuted: false, 
                     musicMode: 0,
@@ -795,6 +773,7 @@
                     document.getElementById('playerNameDisplay').innerText = myEntry.player_name;
                 }
             }
+            RemoteDB.syncPending();
         })();
 
         function formatCooldown(seconds) {
@@ -982,6 +961,25 @@
                        this.apiKey !== 'YOUR_API_KEY';
             },
 
+            // Push the local best score if it is higher than the last score confirmed by the cloud.
+            // Safe to call anytime: no-op when offline, unconfigured, or nothing pending.
+            syncing: false,
+            async syncPending() {
+                if (this.syncing || !this.isConfigured() || !deviceId) return;
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+                const cache = GameCache.load();
+                const best = Math.floor(cache.highScore || 0);
+                const synced = cache.syncedScore || 0;
+                if (best <= 0 || best <= synced) return;
+                this.syncing = true;
+                try {
+                    const r = await this.submitScore(config.playerName, best);
+                    if (r && r.success) GameCache.save({ syncedScore: Math.max(best, synced) });
+                } finally {
+                    this.syncing = false;
+                }
+            },
+
             updateSyncTime() {
                 localStorage.setItem('SNAKE_LAST_SYNC', new Date().toISOString());
             },
@@ -993,6 +991,11 @@
                 return date.toLocaleTimeString();
             }
         };
+
+        // Auto-sync pending score: on load, back online, tab visible, every 60s
+        window.addEventListener('online', () => RemoteDB.syncPending());
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) RemoteDB.syncPending(); });
+        setInterval(() => RemoteDB.syncPending(), 60000);
 
         // ============================================================
         // PART 3: LEADERBOARD UI MANAGEMENT
@@ -1700,12 +1703,10 @@
                 deviceId: deviceId,
                 timestamp: new Date().toISOString()
             });
-            GameCache.saveLeaderboard(localLeaderboard.sort((a,b) => b.score - a.score));
+            GameCache.saveLeaderboard(localLeaderboard.sort((a,b) => b.score - a.score).slice(0, 100));
 
-            // Try to submit to Firestore
-            if (RemoteDB.isConfigured()) {
-                await RemoteDB.submitScore(config.playerName, score);
-            }
+            // Cloud sync runs in background; failures stay queued (highScore > syncedScore)
+            RemoteDB.syncPending();
 
             document.getElementById('overlay').style.display='flex';
             document.getElementById('finalScoreDisplay').style.display='block';

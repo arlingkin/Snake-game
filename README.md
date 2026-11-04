@@ -10,3 +10,4 @@ A modern clasical retro game with scores and color changes when ate food
 → Rules tab: paste `firestore.rules` → Publish
 → Project settings → Your apps → Web app: copy `projectId` and `apiKey` into `RemoteDB` in `index.html`
 → Until both are set the game runs in offline mode with the local leaderboard only
+→ Scores are always cached in localStorage; the best score not yet confirmed by the cloud is re-sent automatically (on load, when back online, every 60s)
