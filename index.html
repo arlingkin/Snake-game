@@ -6,6 +6,17 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#0d1020">
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="icon" href="favicon.ico" sizes="48x48">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="description" content="Game ular retro di browser dengan leaderboard. Main di HP atau PC.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://arlingkin.github.io/Snake-game/">
+    <meta property="og:title" content="Snake Matrix">
+    <meta property="og:description" content="Game ular retro di browser dengan leaderboard. Main di HP atau PC.">
+    <meta property="og:image" content="https://arlingkin.github.io/Snake-game/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
     <title>Snake Matrix - Pro Leaderboard</title>
     
     <style>
@@ -705,25 +716,9 @@
         const musicTrackNames = ["CYBER", "CHAOS", "CRYO-BED", "AURORA DAWN"];
         const fileAudios = [null, null, document.getElementById('audioTrack2'), document.getElementById('audioTrack3')];
 
-        // Defer & stage-load track file audio - tidak diunduh sampai browser idle,
-        // dan satu-satu (bertahap) supaya tidak rebutan bandwidth dengan aset game utama.
-        (function deferredPreloadAudio() {
-            const idle = window.requestIdleCallback || function(cb) { return setTimeout(cb, 300); };
-            const queue = fileAudios.filter(Boolean);
-            queue.forEach(el => {
-                el.addEventListener('error', () => console.warn('Gagal memuat track audio:', el.src));
-            });
-            let i = 0;
-            function loadNext() {
-                if (i >= queue.length) return;
-                const el = queue[i];
-                el.preload = 'auto';
-                el.load(); // eksplisit - Safari/iOS kadang tidak fetch cuma dari ganti atribut preload
-                i++;
-                idle(loadNext, { timeout: 2000 });
-            }
-            window.addEventListener('load', () => idle(loadNext, { timeout: 2000 }));
-        })();
+        // preload="none": a track is downloaded only when the player selects it.
+        fileAudios.filter(Boolean).forEach(el =>
+            el.addEventListener('error', () => console.warn('Gagal memuat track audio:', el.src)));
 
         function fadeAudioTo(el, target, duration) {
             if (!el) return;
